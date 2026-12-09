@@ -13,5 +13,9 @@
     "data/raw/centroids.geojson": "ad8b516dbeb4da0ed9be9a89b6a8f26316ebbc72ac20c8a90a29361a63e8794f",
     "results/registry/epraccur.csv": "4d86abf88073651556f5d1dedb8a2c4ea75ecfb964f56e4bd29914f4dc7ffc1b",
     "results/registry/ebranchs.csv": "392794f4e7e60e577a4e8efbaebbaa156fbb5c9e121369887c66c6019171e623"
+  },
+  "manifest_sha256": {
+    "data/raw/manifest.json": "38e1b23f1ac1508bcc2ff490336d1218678f4789d5ba031f910c362060850240",
+    "results/registry/manifest.json": "1daa0ebe574d4180125863265362bb26f971504550a8001c1417fe7d886ce9e9"
   }
 }

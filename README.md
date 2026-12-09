@@ -22,11 +22,11 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 ### Findings
 
-The validated [run 19](https://github.com/LeonardLeo/Clinic-Access-After-a-Flood/actions/runs/48207125645) contains 428 output-area origins representing 130,962 residents, 49,761 physical road segments and 92,245 directed arcs. The broader 51-feature care population includes specialist clinics. A narrower doctor-tagged group contains 34 mapped features, of which 31 have a unique postcode match to an eligible NHS ODS practice or branch record.
+The core analytical results were established in [run 19](https://github.com/LeonardLeo/Clinic-Access-After-a-Flood/actions/runs/48207125645) contains 428 output-area origins representing 130,962 residents, 49,761 physical road segments and 92,245 directed arcs. The broader 51-feature care population includes specialist clinics. A narrower doctor-tagged group contains 34 mapped features, of which 31 have a unique postcode match to an eligible NHS ODS practice or branch record.
 
 At the exploratory five-minute threshold, the postcode-corroborated cohort reaches 128,958 residents under baseline conditions and 104,586 after compound disruption. Two hypothetical candidate sites reach an additional 12,040 residents. Of these, 11,519 recover threshold access lost in the disruption and 521 had a pre-existing threshold gap. The best shortlisted pair of road ways recovers 630 residents, but repair costs and clinic feasibility are not modelled.
 
-These are scenario estimates, not measured travel times or verified patient outcomes. The candidate search is limited to the evaluated shortlist. The [round-three research record](docs/york-research-round3.md) documents the independent checks, original assumptions and outstanding limitations.
+These are scenario estimates, not measured travel times or verified patient outcomes. The candidate search is limited to the evaluated shortlist. The street-address review corroborated 30 of 31 postcode-linked sites; excluding the one unresolved street-label match changes the five-minute loss from 24,372 to 24,923 residents. This is a sensitivity check, not a claim that the unmatched site is closed. The [round-three research record](docs/york-research-round3.md) documents the independent checks, original assumptions and outstanding limitations.
 
 ## Sources
 
@@ -40,7 +40,7 @@ Raw source acquisition, retrieval timestamps and hashes are recorded separately.
 
 ## Reproduce
 
-Python 3.11. The release workflow archives the frozen public inputs and OSM-derived graph under `data/frozen/`. The national ONS V3 originals remain at their pinned public mirror, rather than being republished here. Restore the archive and retrieve only the three missing pinned originals with the command below. A complete offline input archive is also included in the successful workflow artefact. Keep that archive for reproduction without network access.
+Python 3.11. The [frozen public inputs](data/frozen/york-public-inputs.zip) and [OSM-derived road database](data/frozen/york-osm-derived.json.gz) are archived under `data/frozen/`. The national ONS V3 originals remain at their pinned public mirror, rather than being republished here. Restore the archive and retrieve only the three missing pinned originals with the command below. A complete offline input archive is also included in the successful workflow artefact. Keep that archive for reproduction without network access.
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
@@ -62,4 +62,4 @@ python -m clinic_access.verify --root results/fixture
 python -m clinic_access.verify_research --root results/fixture
 ```
 
-See the [analytical contract](docs/methodology.md) and [initial York findings](docs/york-initial-verification.md). The real-data release is still under development. It is not a live flood map, an emergency routing service or a clinical recommendation.
+See the [analytical contract](docs/methodology.md) and [initial York findings](docs/york-initial-verification.md). The release candidate has passed its scientific and technical gates; final human acceptance remains outstanding. See [release quality review](docs/release-quality-review.md). It is not a live flood map, an emergency routing service or a clinical recommendation.

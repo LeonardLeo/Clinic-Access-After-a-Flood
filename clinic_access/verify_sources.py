@@ -23,6 +23,9 @@ def lock_files(root,lock):
         actual=hashlib.sha256(file.read_bytes()).hexdigest()
         require(actual==expected,"Snapshot drift: "+name)
         hashes[name]=actual
+    for name,expected in lock.get("manifest_sha256",{}).items():
+        path=root/name
+        require(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==expected,"Source manifest drift: "+name)
     return hashes
 
 def read_csv(path):
@@ -78,6 +81,36 @@ def geometry_and_weights(raw,report,ways,raw_nodes,project):
     return {"eligible_segments_reconciled":len(expected),"source_flood_features":len(source["features"]),
             "flood_area_m2":geom.area,"snap_checks":len(report["sites"])+len(report["origins"]),
             "exposed_origin_connectors":len(exposed["origins"]),"exposed_site_connectors":len(exposed["sites"])}
+
+def street_corroboration(report,elements,ods_records,linked):
+    """Address-string comparison and sensitivity, not a new premises register."""
+    norm=lambda s:re.sub(r"[^A-Z0-9]","",s.upper())
+    site_rows=[];strict=set()
+    audit=report["research"]["facility_audit"]["sites"]
+    for key in sorted(linked):
+        m=audit[key]["registry_matches"][0]
+        raw=ods_records[m["code"]]
+        street=elements[key].get("tags",{}).get("addr:street","")
+        address=" ".join(x for x in raw[4:9] if x)
+        matched=bool(street and norm(street) in norm(address))
+        if matched:strict.add(key)
+        site_rows.append({"site":key,"name":audit[key]["name"],"osm_street":street,"ods_code":raw[0],
+                          "ods_name":raw[1],"ods_address":address,"street_corroborated":matched})
+    from .verify import costs,origin_cost
+    result={}
+    reference=report["research"]["profiles"]["registry"]["scenarios"]
+    for key,s in report["scenarios"].items():
+        _,distances=costs(report,set(s["blocked"]),strict-set(s["closed_sites"]))
+        estimates={oid:origin_cost(report,distances,oid,set(s["excluded_origins"])) for oid in report["origins"]}
+        by_threshold={}
+        for t in report["thresholds"]:
+            count=sum(row["population"] for oid,row in report["origins"].items() if estimates[oid] is not None and estimates[oid]<=t)
+            original=reference[key]["thresholds"][str(t)]["after"]["within"]
+            require(count<=original,"Removing a facility improved threshold coverage")
+            by_threshold[str(t)]={"within":count,"difference_from_postcode_cohort":count-original}
+        result[key]=by_threshold
+    return {"postcode_corroborated":len(linked),"street_corroborated":len(strict),"sites":site_rows,
+            "coverage_sensitivity":result,"note":"Normalized OSM street occurs in ODS address lines. This is string corroboration, not proof of current operation, access, ownership or address equivalence."}
 
 def audit(root,report,lock):
     hashes=lock_files(root,lock); raw=root/"data/raw"; registry=root/"results/registry"
@@ -161,7 +194,8 @@ def audit(root,report,lock):
     geometry=geometry_and_weights(raw,report,ways,raw_nodes,project)
     unique_codes={facility["sites"][k]["registry_matches"][0]["code"] for k in linked}
     require(len(unique_codes)==len(linked),"Multiple mapped locations share one corroborated ODS code")
-    return {**geometry,"distinct_corroborated_ods_codes":len(unique_codes),"locked_files":len(hashes),"national_oa_codes":len(national),"local_origins":len(local),
+    address=street_corroboration(report,elements,{v[0]:v for v in main+branches},linked)
+    return {**geometry,"street_corroborated":address["street_corroborated"],"address_review":address,"distinct_corroborated_ods_codes":len(unique_codes),"locked_files":len(hashes),"national_oa_codes":len(national),"local_origins":len(local),
             "local_population":sum(census[k] for k in local),"road_nodes_checked":len(report["nodes"]),
             "physical_segments_checked":len(report["segments"]),"directional_arcs_checked":len(report["arcs"]),
             "mapped_sites_checked":len(report["sites"]),"ods_rows_checked":len(main)+len(branches),
@@ -172,5 +206,5 @@ def main():
     lock=json.loads((a.root/"data/snapshot-lock.json").read_text());report=json.loads((a.study/"study.json").read_text())
     result=audit(a.root,report,lock)
     (a.study/"source-verification.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
-    print("Locked source reconciliation:",json.dumps({k:v for k,v in result.items() if k!="sha256"}))
+    print("Locked source reconciliation:",json.dumps({k:v for k,v in result.items() if k not in ("sha256","address_review")}))
 if __name__=="__main__":main()

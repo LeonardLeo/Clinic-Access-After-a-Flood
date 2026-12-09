@@ -79,7 +79,7 @@ def release(root,study):
     graph["attribution"]="© OpenStreetMap contributors; flood-derived exposure values use Environment Agency Flood Map for Planning (OGL v3)"
     (study/"osm-derived.json.gz").write_bytes(gzip.compress(json.dumps(graph,separators=(",",":"),allow_nan=False).encode(),mtime=0))
     files={p.relative_to(study).as_posix():{"bytes":p.stat().st_size,"sha256":digest(p.read_bytes())} for p in sorted(study.rglob("*")) if p.is_file() and p.name!="release-manifest.json"}
-    manifest={"input_sha256":lock["sha256"],"study_sha256":digest(raw),"application_bytes":len(html.encode()),"screenshot_count":len(expected),"files":files}
+    manifest={"input_sha256":lock["sha256"],"source_manifest_sha256":lock.get("manifest_sha256",{}),"study_sha256":digest(raw),"application_bytes":len(html.encode()),"screenshot_count":len(expected),"files":files}
     (study/"release-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf-8")
     print("Release archive verified:",len(files),"files;",len(expected),"screenshots;",v["csv_rows_verified"],"CSV rows")
 
