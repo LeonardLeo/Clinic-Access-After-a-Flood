@@ -12,7 +12,7 @@ from pyproj import Transformer
 from scipy.spatial import cKDTree
 from shapely.geometry import Point,LineString,box,shape
 from shapely.ops import transform,unary_union
-from shapely import make_valid
+from shapely import make_valid,prepare
 from .acquire import CORE,BUFFER
 from .network import Arc,Site,Origin,validate
 
@@ -46,6 +46,8 @@ def eligible(tags):
 
 def road_network(doc,hazard):
     raw={str(e["id"]):(e["lon"],e["lat"]) for e in doc["elements"] if e["type"]=="node" and "lon" in e}
+    projected={k:PROJECT(*p) for k,p in raw.items()}
+    prepare(hazard)
     nodes={};arcs=[];segments={};skips=Counter()
     for e in doc["elements"]:
         tags=e.get("tags",{})
@@ -59,7 +61,7 @@ def road_network(doc,hazard):
             u,v=str(u),str(v)
             if u not in raw or v not in raw:raise ValueError("Missing road node")
             if u==v:continue
-            a,b=PROJECT(*raw[u]),PROJECT(*raw[v])
+            a,b=projected[u],projected[v]
             line=LineString([a,b]);length=line.length
             if length<=0:continue
             sid=f'{e["id"]}:{i}'
@@ -82,7 +84,7 @@ def census_populations(path):
             reader=csv.DictReader(io.TextIOWrapper(f,encoding="utf-8-sig"))
             keys=reader.fieldnames or []
             code=[k for k in keys if k.strip().lower()=="geography code"]
-            total=[k for k in keys if "total: all usual residents" in k.lower()]
+            total=[k for k in keys if k.strip().lower() in ("residence type: total; measures: value","residence type: total: all usual residents","total: all usual residents")]
             if len(code)!=1 or len(total)!=1:raise ValueError(f"Unrecognized census columns: {keys}")
             rows={}
             for r in reader:
@@ -95,6 +97,8 @@ def census_populations(path):
 
 def load(root):
     root=Path(root);manifest=json.loads((root/"manifest.json").read_text())
+    required={"osm.json","flood.geojson","centroids.geojson","ts001.zip"}
+    if manifest.get("failures") or not required<=set(manifest["sources"]):raise ValueError("Incomplete source snapshot")
     for name,meta in manifest["sources"].items():
         raw=(root/name).read_bytes()
         if len(raw)!=meta["bytes"] or hashlib.sha256(raw).hexdigest()!=meta["sha256"]:raise ValueError("Source hash mismatch: "+name)

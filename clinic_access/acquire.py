@@ -3,6 +3,8 @@
 Run once for a study snapshot, then reuse the saved raw files offline.
 """
 import argparse
+import csv
+import io
 import hashlib
 import json
 import time
@@ -15,13 +17,15 @@ CORE=(-1.13,53.93,-1.04,53.99)
 BUFFER=(-1.18,53.90,-0.99,54.02)
 CENTROIDS="https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/OA_December_2021_EW_PWC_V4/FeatureServer/0"
 FLOOD="https://environment.data.gov.uk/KB6uNVj5ZcJr7jUP/ArcGIS/rest/services/Flood_Map_for_Planning/FeatureServer/1"
+CENTROID_ITEM="558170d37ab04f34845034db91a86914"
+CENTROID_CSV=("https://geoportal.statistics.gov.uk/api/download/v1/items/"+CENTROID_ITEM+"/csv?layers=0","https://opendata.arcgis.com/api/v3/datasets/"+CENTROID_ITEM+"_0/downloads/data?format=csv&spatialRefId=4326")
 CENSUS="https://www.nomisweb.co.uk/output/census/2021/census2021-ts001.zip"
 OVERPASS=("https://overpass.private.coffee/api/interpreter","https://overpass-api.de/api/interpreter")
 ROADS="motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|service"
 
 def request(url,params=None,post=False):
     encoded=urlencode(params or {})
-    target=url if post or not encoded else url+"?"+encoded
+    target=url if post or not encoded else url+("&" if "?" in url else "?")+encoded
     req=Request(target,data=encoded.encode() if post else None,headers={"User-Agent":"ClinicAccessResearch/0.1 (public reproducibility study)"})
     for attempt in range(2):
         try:
@@ -54,9 +58,36 @@ def arcgis(url,bounds):
         features.extend(doc["features"])
     return {"type":"FeatureCollection","features":features,"source_object_ids":sorted(object_ids)}
 
-def acquire(root):
+def centroid_csv(raw,bounds):
+    reader=csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    names={n.strip().upper():n for n in reader.fieldnames or []}
+    if "OA21CD" not in names:raise ValueError("Centroid CSV lacks OA21CD")
+    pair=next(((names[x],names[y]) for x,y in (("LONG","LAT"),("LONGITUDE","LATITUDE"),("LON","LAT"),("X","Y")) if x in names and y in names),None)
+    if not pair:raise ValueError("Centroid CSV lacks longitude/latitude: "+str(names))
+    features=[];seen=set()
+    for row in reader:
+        code=row[names["OA21CD"]].strip()
+        if code in seen or not code:raise ValueError("Duplicate or empty centroid code")
+        seen.add(code)
+        lon,lat=float(row[pair[0]]),float(row[pair[1]])
+        if not(-8<lon<3 and 49<lat<57):raise ValueError("Centroid CSV coordinates are not WGS84 England/Wales")
+        if bounds[0]<=lon<=bounds[2] and bounds[1]<=lat<=bounds[3]:
+            features.append({"type":"Feature","properties":{"OA21CD":code},"geometry":{"type":"Point","coordinates":[lon,lat]}})
+    if len(seen)!=188880 or not features:raise ValueError("Incomplete centroid CSV: "+str(len(seen)))
+    return {"type":"FeatureCollection","features":features,"national_rows":len(seen)}
+
+def acquire(root,resume=False):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     manifest={"study":"York bounding-box study","core":CORE,"buffer":BUFFER,"retrieved_utc":datetime.now(timezone.utc).isoformat(),"sources":{},"failures":{}}
+    if resume and (root/"manifest.json").exists():
+        previous=json.loads((root/"manifest.json").read_text())
+        if previous["core"]!=list(CORE) or previous["buffer"]!=list(BUFFER):raise ValueError("Cannot resume a different study area")
+        for name,meta in previous["sources"].items():
+            raw=(root/name).read_bytes()
+            if len(raw)!=meta["bytes"] or hashlib.sha256(raw).hexdigest()!=meta["sha256"]:raise ValueError("Cannot resume corrupt source "+name)
+            manifest["sources"][name]=meta
+        manifest["previous_retrieved_utc"]=previous["retrieved_utc"]
+        manifest["osm_base_timestamp"]=previous.get("osm_base_timestamp")
     def checkpoint():
         (root/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
     def fail(name,error):
@@ -65,33 +96,51 @@ def acquire(root):
         checkpoint()
     def save(name,raw,url,query=None):
         (root/name).write_bytes(raw)
-        manifest["sources"][name]={"url":url,"query":query,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+        manifest["sources"][name]={"url":url,"query":query,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"retrieved_utc":datetime.now(timezone.utc).isoformat()}
         print(name,len(raw),flush=True)
         checkpoint()
     south,west,north,east=BUFFER[1],BUFFER[0],BUFFER[3],BUFFER[2]
     bbox=f"{south},{west},{north},{east}"
     query=f'[out:json][timeout:120];(way["highway"~"^({ROADS})$"]({bbox});nwr["amenity"~"^(clinic|doctors)$"]({bbox});nwr["healthcare"~"^(clinic|doctor)$"]({bbox}););out body center;>;out skel qt;'
     # Independent providers are attempted even if one is unavailable.
-    for name,url,bounds in (("centroids.geojson",CENTROIDS,CORE),("flood.geojson",FLOOD,BUFFER)):
-        try:save(name,json.dumps(arcgis(url,bounds),separators=(",",":")).encode(),url,bounds)
-        except (OSError,ValueError,KeyError) as e:fail(name,e)
-    try:
-        census=request(CENSUS)
-        if not census.startswith(b"PK"):raise ValueError("Census download is not ZIP")
-        save("ts001.zip",census,CENSUS)
-    except (OSError,ValueError) as e:fail("ts001.zip",e)
-    errors=[]
-    for endpoint in OVERPASS:
+    if "centroids.geojson" not in manifest["sources"]:
+        errors=[]
         try:
-            osm=request(endpoint,{"data":query})
-            doc=parse_json(osm)
-            if not doc.get("elements"):raise ValueError("Empty OSM extract")
-            save("osm.json",osm,endpoint,query)
-            manifest["osm_base_timestamp"]=doc.get("osm3s",{}).get("timestamp_osm_base")
-            break
-        except (OSError,ValueError) as e:
-            errors.append(endpoint+": "+str(e))
-    else:fail("osm.json","; ".join(errors))
+            save("centroids.geojson",json.dumps(arcgis(CENTROIDS,CORE),separators=(",",":")).encode(),CENTROIDS,CORE)
+        except (OSError,ValueError,KeyError) as e:
+            errors.append(str(e))
+            for url in CENTROID_CSV:
+                try:
+                    raw=request(url)
+                    doc=centroid_csv(raw,CORE)
+                    save("centroids-national.csv",raw,url)
+                    save("centroids.geojson",json.dumps(doc,separators=(",",":")).encode(),url,{"bounds":CORE,"derived_from":"centroids-national.csv"})
+                    break
+                except (OSError,ValueError,KeyError) as e:
+                    errors.append(url+": "+str(e))
+            else:fail("centroids.geojson","; ".join(errors))
+    if "flood.geojson" not in manifest["sources"]:
+        try:save("flood.geojson",json.dumps(arcgis(FLOOD,BUFFER),separators=(",",":")).encode(),FLOOD,BUFFER)
+        except (OSError,ValueError,KeyError) as e:fail("flood.geojson",e)
+    if "ts001.zip" not in manifest["sources"]:
+        try:
+            census=request(CENSUS)
+            if not census.startswith(b"PK"):raise ValueError("Census download is not ZIP")
+            save("ts001.zip",census,CENSUS)
+        except (OSError,ValueError) as e:fail("ts001.zip",e)
+    if "osm.json" not in manifest["sources"]:
+        errors=[]
+        for endpoint in OVERPASS:
+            try:
+                osm=request(endpoint,{"data":query})
+                doc=parse_json(osm)
+                if not doc.get("elements"):raise ValueError("Empty OSM extract")
+                save("osm.json",osm,endpoint,query)
+                manifest["osm_base_timestamp"]=doc.get("osm3s",{}).get("timestamp_osm_base")
+                break
+            except (OSError,ValueError) as e:
+                errors.append(endpoint+": "+str(e))
+        else:fail("osm.json","; ".join(errors))
     checkpoint()
     if manifest["failures"]:
         raise RuntimeError("Incomplete source snapshot: "+str(manifest["failures"]))
@@ -100,4 +149,6 @@ def acquire(root):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output",type=Path,default=Path("data/raw"))
-    acquire(p.parse_args().output)
+    p.add_argument("--resume",action="store_true")
+    args=p.parse_args()
+    acquire(args.output,args.resume)
