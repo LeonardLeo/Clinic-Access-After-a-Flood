@@ -10,7 +10,7 @@ from collections import defaultdict,Counter
 import networkx as nx
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString,Point
-from .network import evaluate,compare,summarize,nearest,access
+from .network import evaluate,compare,summarize,nearest,access,optimize
 
 THRESHOLDS=(3,5,10,20,30)
 def postcode(value):
@@ -81,6 +81,25 @@ def profile(network,ids,scenario_fn):
             thresholds[str(t)]={"before":b,"after":a,"population_lost_within":b["within"]-a["within"],"rows":matched,"groups":groups}
         scenarios[key]={"blocked":sorted(blocked),"closed_sites":sorted(set(closed)&set(ids)),"excluded_origins":sorted(excluded),"blocked_length_m":sum(network["segments"][k]["length_m"] for k in blocked),"thresholds":thresholds,"routes":routes}
     return {"site_ids":sorted(ids),"scenarios":scenarios}
+
+def cohort_interventions(network,ids,scenario_fn,candidate_fn):
+    """Use the same facility cohort for disrupted baseline and recovery."""
+    nodes,arcs,origins=[network[k] for k in ("nodes","arcs","origins")]
+    sites=[s for s in network["sites"] if s.id in ids]
+    blocked,closed,excluded=scenario_fn(network,"compound")
+    base,_=evaluate(nodes,arcs,sites,origins,blocked,closed,excluded)
+    original,_=evaluate(nodes,arcs,sites,origins)
+    result={}
+    for t in THRESHOLDS:
+        c=candidate_fn({**network,"sites":sites},base,t,blocked,excluded)
+        iv=optimize(nodes,arcs,sites,origins,c,blocked,closed,excluded,t)
+        iv["candidates"]=[{"id":s.id,"node":s.node,"xy":nodes[s.node]} for s in c]
+        new=[o for o in origins if iv["rows"][o.id]["minutes"] is not None and iv["rows"][o.id]["minutes"]<=t and (base[o.id]["minutes"] is None or base[o.id]["minutes"]>t)]
+        recovered=sum(o.population for o in new if original[o.id]["minutes"] is not None and original[o.id]["minutes"]<=t)
+        iv["gain_preexisting_gap"]=sum(o.population for o in new)-recovered
+        iv["recovered_disruption_loss"]=recovered
+        result[str(t)]=iv
+    return result
 
 def speed_sensitivity(network,ids,scenario_fn):
     nodes,origins=network["nodes"],network["origins"]
@@ -153,7 +172,22 @@ def restoration(network,ids,scenario_fn,limit=16):
         results.append({"way":way,"name":network["segments"][segments[0]]["name"],"segments":segments,"length_m":length,
                         "adjacent_disconnected_population":potential,"additional_within":gain,
                         "newly_reachable":sum(o.population for o in origins if base[o.id]["minutes"] is None and rows[o.id]["minutes"] is not None)})
-    return {"shortlist_count":len(results),"all_blocked_ways":len(groups),"rows":results,
+    from itertools import combinations
+    pair_count=0;best={str(t):None for t in THRESHOLDS}
+    base_within={str(t):summarize(base,t)["within"] for t in THRESHOLDS}
+    for first,second in combinations(results,2):
+        pair_count+=1
+        restored=set(first["segments"])|set(second["segments"])
+        rows,_=evaluate(nodes,arcs,sites,origins,set(blocked)-restored,closed,excluded)
+        length=first["length_m"]+second["length_m"]
+        for t in THRESHOLDS:
+            key=str(t);gain=summarize(rows,t)["within"]-base_within[key]
+            standalone=first["additional_within"][key]+second["additional_within"][key]
+            pair={"ways":sorted([first["way"],second["way"]]),"names":[first["name"],second["name"]],
+                  "length_m":length,"additional_within":gain,"sum_standalone_gains":standalone,
+                  "interaction":gain-standalone}
+            if best[key] is None or (-gain,length,pair["ways"])<(-best[key]["additional_within"],best[key]["length_m"],best[key]["ways"]):best[key]=pair
+    return {"shortlist_count":len(results),"all_blocked_ways":len(groups),"rows":results,"pair_count":pair_count,"best_pairs":best,
             "definition":"Reopen all blocked physical segments on one shortlisted OSM way. Other road and connector closures remain. No costs or real repair feasibility are assumed."}
 
 def boundary_sensitivity(network,ids,scenario_fn):
@@ -186,12 +220,13 @@ def boundary_sensitivity(network,ids,scenario_fn):
     return {"status":"evaluated","excluded_segments":len(removed),"outside_nodes":len(outside),"scenarios":results,
             "note":"Truncation sensitivity only. A wider routing buffer requires an independent larger-area source extract."}
 
-def build(network,scenario_fn,registry_root=None):
+def build(network,scenario_fn,registry_root=None,candidate_fn=None):
     audit,doctor,linked=facility_audit(network,registry_root)
     profiles={}
     for key,label,ids in (("doctors","Doctor-tagged features",doctor),("registry","ODS postcode-corroborated doctors",linked)):
         p=profile(network,ids,scenario_fn)
-        if p:profiles[key]={**p,"label":label}
+        if p:
+            profiles[key]={**p,"label":label,"interventions":cohort_interventions(network,ids,scenario_fn,candidate_fn) if candidate_fn else {}}
     selected=linked or doctor or list(network["site_meta"])
     selected_label="ODS postcode-corroborated doctors" if linked else "Doctor-tagged features" if doctor else "All mapped features"
     return {"facility_audit":audit,"profiles":profiles,"sensitivity_cohort":selected_label,

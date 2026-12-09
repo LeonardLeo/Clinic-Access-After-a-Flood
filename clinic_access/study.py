@@ -64,7 +64,7 @@ def build(network,registry_root=None):
         result["candidates"]=[{"id":s.id,"node":s.node,"xy":nodes[s.node]} for s in c]
         interventions[str(t)]=result
     from .research import build as research_build
-    research=research_build(network,scenario,registry_root)
+    research=research_build(network,scenario,registry_root,candidates)
     return {"research":research,"study":network["provenance"]["study"],"quality":network["quality"],"provenance":network["provenance"],
             "nodes":nodes,"segments":network["segments"],"arcs":{a.id:{"u":a.u,"v":a.v,"minutes":a.minutes,"segment":a.segment} for a in arcs},
             "origins":network["origin_meta"],"sites":network["site_meta"],"hazard":mapping(network["hazard"]),
