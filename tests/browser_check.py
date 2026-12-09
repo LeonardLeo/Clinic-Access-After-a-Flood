@@ -1,0 +1,46 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+import argparse
+
+def main(root,fixture):
+    root=Path(root).resolve()
+    shots=root/"screenshots";shots.mkdir(exist_ok=True)
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+        for w,h,label in [(1440,1000,"desktop"),(768,1024,"tablet"),(390,844,"mobile"),(320,800,"narrow")]:
+            page=browser.new_page(viewport={"width":w,"height":h},accept_downloads=True)
+            errors=[];network=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.on("request",lambda r:network.append(r.url) if r.url.startswith(("http://","https://")) else None)
+            page.goto((root/"index.html").as_uri())
+            expect(page.locator("#lost")).not_to_have_text("")
+            if fixture:expect(page.locator("#lost")).to_have_text("750")
+            expect(page.locator("#map")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),label
+            page.screenshot(path=shots/f"{label}-exposure.png",full_page=True)
+            page.locator("#scenario").select_option("baseline")
+            expect(page.locator("#lost")).to_have_text("0")
+            page.locator("#scenario").select_option("compound")
+            page.locator("#threshold").select_option("10")
+            page.locator("#threshold").select_option("20")
+            if fixture:
+                expect(page.locator("#lost")).to_have_text("750")
+                expect(page.locator("#recovery")).to_contain_text("95.2%")
+                page.locator("#origin").select_option("island")
+                expect(page.locator("#route-note")).to_contain_text("No scenario route")
+                page.locator("#filter").fill("island")
+                expect(page.locator("#rows tr")).to_have_count(1)
+            with page.expect_download() as d:page.locator("#export").click()
+            assert d.value.suggested_filename.endswith(".csv")
+            page.locator("#filter").fill("")
+            page.locator("#zoom-in").click();page.locator("#reset").click()
+            page.screenshot(path=shots/f"{label}-compound.png",full_page=True)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),label
+            assert not errors,errors
+            assert not network,network
+            page.close()
+            print(label,"browser checks passed")
+        browser.close()
+if __name__=="__main__":
+    p=argparse.ArgumentParser();p.add_argument("--root",default="results");p.add_argument("--fixture",action="store_true")
+    a=p.parse_args();main(a.root,a.fixture)
