@@ -133,6 +133,9 @@ def verify(report):
         chosen=tuple(v["id"] for v in iv["selected"]);achieved=gain(chosen)
         require(achieved==iv["after"]["within"]-iv["before"]["within"],"Candidate gain mismatch")
         require(achieved<=optimum,"Greedy exceeds exact shortlist optimum")
+        gained=set().union(*(coverage[k] for k in chosen))
+        recovered=sum(weights[k] for k in gained if baseline[k] is not None and baseline[k]<=threshold)
+        require(iv["recovered_disruption_loss"]==recovered and iv["gain_preexisting_gap"]==achieved-recovered,"Recovery attribution mismatch")
         optimization[t]={"candidate_count":len(coverage),"subsets_compared":len(pairs),"greedy_recovered":achieved,"exact_shortlist_optimum":optimum,"gap":optimum-achieved}
     return {"geometry_segments_checked":len(ids),"matched_origin_threshold_comparisons":comparisons,
             "verified_route_chains":paths,"population_accounting_checks":checks,"population":total,

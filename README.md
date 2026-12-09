@@ -1,49 +1,52 @@
 # Clinic Access After a Flood
 
-A flood can change the nearest reachable healthcare facility without moving a single clinic. This project models that change on a directed road network and investigates which hypothetical temporary clinics recover the most population coverage.
+A road closure can change the nearest reachable healthcare facility without moving a single clinic. This project models that change on a directed road network, then compares temporary care locations with restoring selected road connections.
 
-The initial real-data study is a bounding-box sample of York, England, with a larger routing buffer. The Environment Agency Flood Zone 3 footprint defines stress-test scenarios, not actual observed road closures. The application is not an emergency routing service.
+The study covers a bounding-box sample of York, England, with a larger routing buffer. Flood Zone 3 defines hypothetical road-disruption scenarios. It is a planning hazard layer, not a record of a dated flood or actual road closures.
 
-## Research application
+## York research workbench
 
-The offline map shows modelled baseline and disrupted routes, population-weighted outcomes, road segments removed by each scenario, and a two-site greedy intervention experiment. Inspect each origin and export filtered results. Compare 10, 20 and 30 minute thresholds, five road and connector scenarios, and baseline access on the same population cohort.
+The offline application supports three facility populations, five disruption scenarios, five travel thresholds, origin-level route inspection, layer controls, temporary care experiments and road restoration comparisons. The map distinguishes newly disconnected routes from threshold losses. All comparisons retain the same 2021 population denominator.
 
-## Initial York findings
+### Findings
 
-The [first successful research run](https://github.com/LeonardLeo/Clinic-Access-After-a-Flood/actions/runs/48199186901) used 428 population-weighted origins, representing 130,962 residents in the selected bounding box, and 51 mapped doctors and clinics. At the 20-minute threshold, the baseline reached 129,479 residents; the full exposure scenario reached 118,708. Two hypothetical candidate sites recovered coverage for 2,609 additional residents. These are model estimates, not observed flood losses or validated clinic recommendations.
+The validated [run 19](https://github.com/LeonardLeo/Clinic-Access-After-a-Flood/actions/runs/48207125645) contains 428 output-area origins representing 130,962 residents, 49,761 physical road segments and 92,245 directed arcs. The broader 51-feature care population includes specialist clinics. A narrower doctor-tagged group contains 34 mapped features, of which 31 have a unique postcode match to an eligible NHS ODS practice or branch record.
 
-All reachable journeys in this initial model took less than six minutes. Consequently, the 10-, 20- and 30-minute coverage totals were identical. Shorter thresholds and routing assumptions need further investigation. See [initial verification record](docs/york-initial-verification.md) for the independent checks, exploratory thresholds and limitations.
+At the exploratory five-minute threshold, the postcode-corroborated cohort reaches 128,958 residents under baseline conditions and 104,586 after compound disruption. Two hypothetical candidate sites reach an additional 12,040 residents. Of these, 11,519 recover threshold access lost in the disruption and 521 had a pre-existing threshold gap. The best shortlisted pair of road ways recovers 630 residents, but repair costs and clinic feasibility are not modelled.
+
+These are scenario estimates, not measured travel times or verified patient outcomes. The candidate search is limited to the evaluated shortlist. The [round-three research record](docs/york-research-round3.md) documents the independent checks, original assumptions and outstanding limitations.
 
 ## Sources
 
-- [OpenStreetMap](https://www.openstreetmap.org/copyright): mapped roads and doctors/clinics (ODbL).
+- [OpenStreetMap](https://www.openstreetmap.org/copyright): road ways, nodes and mapped care features. ODbL attribution applies.
 - [Environment Agency Flood Map for Planning](https://environment.data.gov.uk/dataset/04532375-a198-476e-985e-0579a0a11b47): Flood Zone 3.
-- [ONS output-area population-weighted centroids](https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/OA_December_2021_EW_PWC_V4/FeatureServer): 2021. V4 access failed; the completed study uses an archived V3 shapefile pinned to its repository revision and checked against the entire national Census code set.
-- [Nomis Census 2021 TS001](https://www.nomisweb.co.uk/census/2021/bulk): all usual residents by OA.
+- ONS 2021 output-area population-weighted centroids (V3 archived shapefile, identified in the manifest; V4 access failed).
+- [Nomis Census 2021 TS001](https://www.nomisweb.co.uk/census/2021/bulk): usual residents.
+- [NHS England ODS Data Search and Export](https://www.odsdatasearchandexport.nhs.uk/): epraccur and ebranchs.
 
-See [analytical contract](docs/methodology.md) for definitions, assumptions and limitations.
+Raw source acquisition, retrieval timestamps and hashes are recorded separately. The [snapshot lock](data/snapshot-lock.json) identifies the nine exact files used for the fixed study. The original data owners retain their respective source rights. The code's software licence is a separate author decision.
 
-## Run
+## Reproduce
 
-Python 3.11.
+Python 3.11. Download and extract the `york-research` artefact from run 19 into the repository root, preserving `data/raw/` and `results/registry/`. These contain the frozen raw inputs. GitHub workflow artefacts may expire; retain the downloaded snapshot for later reproduction.
 
 ```bash
-pip install -r requirements.txt
-python -m clinic_access.acquire --resume
-python -m clinic_access.study --output results/york
+pip install -r requirements.txt -r requirements-dev.txt
+python -m unittest discover -s tests -v
+python -m clinic_access.study --output results/york --registry results/registry
 python -m clinic_access.verify --root results/york
+python -m clinic_access.verify_research --root results/york
+python -m clinic_access.verify_sources
 ```
 
-Open results/york/index.html in a browser. Source acquisition uses public endpoints and can fail if a provider is unavailable. The program does not silently replace real inputs with invented data.
+Open `results/york/index.html` in a browser. No server is needed. The independent source lock rejects a different snapshot. The acquisition scripts can obtain a new public-source snapshot for exploration, but a refreshed study needs separate validation and must not be treated as the frozen York experiment.
 
-The independently labelled synthetic fixture is available for development:
+An invented network verifies known routes, disconnection and recovery:
 
 ```bash
 python -m clinic_access.study --fixture --output results/fixture
-python -m unittest discover -s tests -v
+python -m clinic_access.verify --root results/fixture
+python -m clinic_access.verify_research --root results/fixture
 ```
 
-Open results/fixture/index.html. All fixture values, site locations and road names are invented. They are not York findings. The fixture verifies travel direction, disconnection, population accounting and intervention recovery.
-
-The real-data release is under development. No actual flood outcome or travel-time accuracy is claimed.
-
+See the [analytical contract](docs/methodology.md) and [initial York findings](docs/york-initial-verification.md). The real-data release is still under development. It is not a live flood map, an emergency routing service or a clinical recommendation.

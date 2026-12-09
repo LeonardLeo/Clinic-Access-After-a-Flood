@@ -62,6 +62,10 @@ def build(network,registry_root=None):
         c=candidates(network,base,t,blocked,excluded)
         result=optimize(nodes,arcs,sites,origins,c,blocked,closed,excluded,t)
         result["candidates"]=[{"id":s.id,"node":s.node,"xy":nodes[s.node]} for s in c]
+        gained=[o for o in origins if result["rows"][o.id]["minutes"] is not None and result["rows"][o.id]["minutes"]<=t and (base[o.id]["minutes"] is None or base[o.id]["minutes"]>t)]
+        recovered=sum(o.population for o in gained if baseline[o.id]["minutes"] is not None and baseline[o.id]["minutes"]<=t)
+        result["recovered_disruption_loss"]=recovered
+        result["gain_preexisting_gap"]=sum(o.population for o in gained)-recovered
         interventions[str(t)]=result
     from .research import build as research_build
     research=research_build(network,scenario,registry_root,candidates)

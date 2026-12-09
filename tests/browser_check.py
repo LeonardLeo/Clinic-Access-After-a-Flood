@@ -32,6 +32,7 @@ def main(root,fixture):
             if fixture:expect(page.locator("#lost")).to_have_text("750")
             expect(page.locator("#map")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),label
+            page.evaluate("window.scrollTo(0,0)")
             page.screenshot(path=shots/f"{label}-exposure.png",full_page=True)
             page.screenshot(path=shots/f"{label}-viewport.png")
             page.locator("#scenario").select_option("baseline")
@@ -51,10 +52,11 @@ def main(root,fixture):
             page.locator("#filter").fill("")
             page.locator("#zoom-in").click();page.locator("#reset").click()
             page.screenshot(path=shots/f"{label}-compound.png",full_page=True)
+            page.locator("#threshold").select_option("5")
             page.locator("#research-panel").scroll_into_view_if_needed()
             expect(page.locator("#pair-note")).not_to_have_text("")
             expect(page.locator("#boundary-note")).not_to_have_text("")
-            page.screenshot(path=shots/f"{label}-research.png")
+            page.locator("#research-panel").screenshot(path=shots/f"{label}-research.png")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),label
             assert not errors,errors
             assert not network,network
