@@ -1,0 +1,21 @@
+{
+  "study": "York frozen analysis snapshot",
+  "source_run": 48199186901,
+  "registry_run": 48203559377,
+  "centroids": "ONS V3 archive",
+  "sha256": {
+    "data/raw/flood.geojson": "0a74eef4304f077a4244bfdfd47fa94a4b68858589efe48c582ad23d55946781",
+    "data/raw/ts001.zip": "b724c1208b7628c7c558156fcc619446486353a12d0b6e0bf388add225653dc6",
+    "data/raw/osm.json": "e67f6f6e3b875d35e3d2f04f6ac98acec8a033bf85fd9c236845d9fbe74427f9",
+    "data/raw/centroids-v3.shp": "7d950da6686a155b65c503d378f0b2f73d6801551ad82af82c53884ae19be9d5",
+    "data/raw/centroids-v3.dbf": "7ea253cb0d92d590fa103281ddd22bb9a02b81343c78736b2d97a1a57540606d",
+    "data/raw/centroids-v3.prj": "d97d276680377a05a19a8b8030ae04c4a87e883a9e5c07d0c646e5402e773a89",
+    "data/raw/centroids.geojson": "ad8b516dbeb4da0ed9be9a89b6a8f26316ebbc72ac20c8a90a29361a63e8794f",
+    "results/registry/epraccur.csv": "4d86abf88073651556f5d1dedb8a2c4ea75ecfb964f56e4bd29914f4dc7ffc1b",
+    "results/registry/ebranchs.csv": "392794f4e7e60e577a4e8efbaebbaa156fbb5c9e121369887c66c6019171e623"
+  },
+  "manifest_sha256": {
+    "data/raw/manifest.json": "38e1b23f1ac1508bcc2ff490336d1218678f4789d5ba031f910c362060850240",
+    "results/registry/manifest.json": "1daa0ebe574d4180125863265362bb26f971504550a8001c1417fe7d886ce9e9"
+  }
+}

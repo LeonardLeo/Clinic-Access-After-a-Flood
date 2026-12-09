@@ -1,0 +1,12 @@
+{
+  "source_commit": "e5676ea1ac80f8818a38a3e914d67c790a856795",
+  "validation_run": "48211767610",
+  "sha256": {
+    "desktop-viewport.png": "3c0c057101003a7175a0a7cb4e954e7a4ffac3f1b77346bc8ecad9cc25386e7e",
+    "tablet-viewport.png": "d44c2cbd91d3026dfbf7246bc17ad508c6814c8936bdaa8c2f5109be7fc4ad2d",
+    "mobile-viewport.png": "6dfde52a841086f0ff12da29363f55a36e176d0b0cca3feec20d9b5d4116832c",
+    "desktop-research.png": "47d87648308031e84e5e16ff8c303bec4ee5351d078f5b5c8310b47a2cf9d62d",
+    "mobile-research-cohorts.png": "d46f69722c401d1bb76650cadf4576117b62f51e593b53152f15b3db622f33a7",
+    "mobile-research-roads.png": "4121860537c80deda794db589afbaf48ec953256be61a750844695dfb5203e70"
+  }
+}
