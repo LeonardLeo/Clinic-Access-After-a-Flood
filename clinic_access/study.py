@@ -1,5 +1,7 @@
 """Build reproducible scenario comparisons, intervention results and map data."""
 import argparse
+import base64
+import gzip
 import csv
 import json
 import math
@@ -76,15 +78,19 @@ def build(network,registry_root=None):
 
 def export(report,out):
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    (out/"study.json").write_text(json.dumps(report,allow_nan=False,separators=(",",":")),encoding="utf-8")
+    raw=json.dumps(report,allow_nan=False,separators=(",",":")).encode("utf-8")
+    (out/"study.json").write_bytes(raw)
     with (out/"accessibility.csv").open("w",newline="",encoding="utf-8") as f:
-        writer=csv.writer(f);writer.writerow(["scenario","threshold_minutes","origin","population","baseline_minutes","scenario_minutes","baseline_site","scenario_site","status","category"])
-        for key,s in report["scenarios"].items():
-            for t,res in s["thresholds"].items():
-                for oid,r in res["rows"].items():
-                    writer.writerow([key,t,oid,r["population"],r["baseline_minutes"],r["minutes"],r["baseline_site"],r["site"],r["status"],r["category"]])
+        writer=csv.writer(f);writer.writerow(["facility_population","scenario","threshold_minutes","origin","population","baseline_minutes","scenario_minutes","baseline_site","scenario_site","status","category"])
+        cohorts={"reference":report["scenarios"],**{k:v["scenarios"] for k,v in report["research"]["profiles"].items()}}
+        for profile,scenarios in cohorts.items():
+            for key,s in scenarios.items():
+                for t,res in s["thresholds"].items():
+                    for oid,r in res["rows"].items():
+                        writer.writerow([profile,key,t,oid,r["population"],r["baseline_minutes"],r["minutes"],r["baseline_site"],r["site"],r["status"],r["category"]])
     template=(Path(__file__).resolve().parents[1]/"web"/"index.html").read_text(encoding="utf-8")
-    (out/"index.html").write_text(template.replace("__DATA__",json.dumps(report,allow_nan=False,separators=(",",":")).replace("<","\\u003c")),encoding="utf-8")
+    encoded=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode("ascii")
+    (out/"index.html").write_text(template.replace("__DATA__",encoded),encoding="utf-8")
     print("Study quality:",json.dumps(report["quality"]))
     for key,s in report["scenarios"].items():
         print(key,json.dumps({t:{"within":r["after"]["within"],"lost":r["population_lost_within"],"unreachable":r["after"]["unreachable"],"unknown":r["after"]["unknown"]} for t,r in s["thresholds"].items()}))

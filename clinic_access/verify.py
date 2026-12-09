@@ -3,6 +3,9 @@
 The verifier consumes the exported report, not the production routing engine.
 """
 import argparse
+import base64
+import gzip
+import csv
 import itertools
 import json
 import math
@@ -141,14 +144,38 @@ def verify(report):
             "verified_route_chains":paths,"population_accounting_checks":checks,"population":total,
             "scenario_checks":summary,"candidate_coverage_audit":optimization}
 
+def verify_csv(path,report):
+    """Check each cohort/scenario/threshold/origin key and every exported field."""
+    cohorts={"reference":report["scenarios"],**{k:v["scenarios"] for k,v in report["research"]["profiles"].items()}}
+    columns=("facility_population","scenario","threshold_minutes","origin","population","baseline_minutes","scenario_minutes","baseline_site","scenario_site","status","category")
+    seen=set()
+    with path.open(encoding="utf-8",newline="") as f:
+        reader=csv.DictReader(f)
+        require(tuple(reader.fieldnames)==columns,"CSV schema changed")
+        for row in reader:
+            k=tuple(row[c] for c in columns[:4])
+            require(k not in seen,"Duplicate exported cohort key")
+            seen.add(k)
+            profile,scenario,t,oid=k
+            r=cohorts[profile][scenario]["thresholds"][t]["rows"][oid]
+            values=[r[x] for x in ("population","baseline_minutes","minutes","baseline_site","site","status","category")]
+            require([row[c] for c in columns[4:]]==["" if x is None else str(x) for x in values],"CSV row differs: "+str(k))
+    expected=sum(len(t["rows"]) for cohort in cohorts.values() for s in cohort.values() for t in s["thresholds"].values())
+    require(len(seen)==expected,"CSV cohort incomplete")
+    return len(seen)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--root",type=Path,default=Path("results"))
     root=p.parse_args().root
     report=json.loads((root/"study.json").read_text(encoding="utf-8"))
     html=(root/"index.html").read_text(encoding="utf-8")
-    embedded=json.JSONDecoder().raw_decode(html.split("const DATA=",1)[1])[0]
+    encoded=html.split('const PACKED="',1)[1].split('"',1)[0]
+    raw=gzip.decompress(base64.b64decode(encoded,validate=True))
+    require(raw==(root/"study.json").read_bytes(),"Compressed payload bytes differ from study export")
+    embedded=json.loads(raw)
     require(report==embedded,"Standalone application payload differs from export")
     audited=verify(report)
+    audited["csv_rows_verified"]=verify_csv(root/"accessibility.csv",report)
     (root/"verification.json").write_text(json.dumps(audited,indent=2),encoding="utf-8")
     print("Independent study verification:",json.dumps(audited))
 

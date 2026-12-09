@@ -13,8 +13,12 @@ def main(root,fixture):
             page.on("pageerror",lambda e:errors.append(str(e)))
             page.on("request",lambda r:network.append(r.url) if r.url.startswith(("http://","https://")) else None)
             page.goto((root/"index.html").as_uri())
-            expect(page.locator("#lost")).not_to_have_text("")
+            expect(page.locator("#lost")).not_to_have_text("",timeout=30000)
             assert not errors,errors
+            expect(page.locator("#loading")).to_be_hidden()
+            page.locator("#threshold-curve button").first.click()
+            expect(page.locator("#threshold")).to_have_value("3")
+            page.locator("#threshold").select_option("20" if fixture else "5")
             page.locator("#layer-hazard").uncheck()
             page.locator("#layer-hazard").check()
             page.locator("#affected-only").check()
@@ -47,6 +51,13 @@ def main(root,fixture):
                 expect(page.locator("#route-note")).to_contain_text("No scenario route")
                 page.locator("#filter").fill("island")
                 expect(page.locator("#rows tr")).to_have_count(1)
+            if not fixture:
+                expect(page.locator("#rows tr")).to_have_count(25)
+                first=page.locator("#rows tr").first.inner_text()
+                page.locator("#next-page").click()
+                assert page.locator("#rows tr").first.inner_text()!=first
+                page.locator("#prev-page").click()
+                assert page.locator("#rows tr").first.inner_text()==first
             with page.expect_download() as d:page.locator("#export").click()
             assert d.value.suggested_filename.endswith(".csv")
             page.locator("#filter").fill("")
@@ -56,6 +67,12 @@ def main(root,fixture):
             page.locator("#research-panel").scroll_into_view_if_needed()
             expect(page.locator("#pair-note")).not_to_have_text("")
             expect(page.locator("#boundary-note")).not_to_have_text("")
+            if w<=760:
+                for key in ("speeds","roads","connections","cohorts"):
+                    page.locator(f"[data-research={key}]").click()
+                    expect(page.locator(f"[data-panel={key}]")).to_be_visible()
+                    assert page.locator(f"[data-panel={key}] .tablewrap").evaluate("e=>e.scrollWidth <= e.clientWidth+1")
+                    page.locator("#research-panel").screenshot(path=shots/f"{label}-research-{key}.png")
             page.locator("#research-panel").screenshot(path=shots/f"{label}-research.png")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),label
             assert not errors,errors
