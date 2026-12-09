@@ -9,7 +9,15 @@ The study covers a bounding-box sample of York, England, with a larger routing b
 The offline application supports three facility populations, five disruption scenarios, five travel thresholds, origin-level route inspection, layer controls, temporary care experiments and road restoration comparisons. The map distinguishes newly disconnected routes from threshold losses. All comparisons retain the same 2021 population denominator.
 
 <!-- SCREENSHOTS_START -->
-Validated application captures will be committed from the release workflow.
+
+![York workbench desktop map](docs/screenshots/desktop-viewport.png)
+
+Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/copyright)); Environment Agency, ONS and Ordnance Survey.
+
+![Sensitivity and infrastructure experiments](docs/screenshots/desktop-research.png)
+
+[Tablet](docs/screenshots/tablet-viewport.png) · [Mobile map](docs/screenshots/mobile-viewport.png) · [Mobile facility comparison](docs/screenshots/mobile-research-cohorts.png) · [Mobile roads](docs/screenshots/mobile-research-roads.png) · [Capture provenance](docs/screenshots/manifest.json)
+
 <!-- SCREENSHOTS_END -->
 
 ### Findings
