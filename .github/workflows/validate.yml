@@ -35,14 +35,16 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - name: Restore independently hashed source snapshot from run 3
+      - name: Restore independently hashed source snapshot from run 7
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: york-research
           github-token: ${{ github.token }}
-          run-id: 48198030439
+          run-id: 48199186901
           path: .
       - run: python -m clinic_access.acquire --resume
+      - run: rm -rf results/york
       - run: python -m clinic_access.study --output results/york
       - run: python -m clinic_access.verify --root results/york
       - run: playwright install --with-deps chromium

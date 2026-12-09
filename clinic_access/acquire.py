@@ -116,7 +116,8 @@ def acquire(root,resume=False):
             if len(raw)!=meta["bytes"] or hashlib.sha256(raw).hexdigest()!=meta["sha256"]:raise ValueError("Cannot resume corrupt source "+name)
             manifest["sources"][name]=meta
         manifest["previous_retrieved_utc"]=previous["retrieved_utc"]
-        manifest["osm_base_timestamp"]=previous.get("osm_base_timestamp")
+        for key in ("osm_base_timestamp","centroid_version","centroid_v4_failures"):
+            if key in previous: manifest[key]=previous[key]
     def checkpoint():
         (root/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
     def fail(name,error):
