@@ -10,7 +10,7 @@ This project combines public data with independent analysis. It is not endorsed 
 | ONS geography | Source: Office for National Statistics. Contains OS data © Crown copyright and database right. [ONS geography licence guidance](https://www.ons.gov.uk/methodology/geography/licences). The archived V3 original file URLs and hashes are retained; the current exact V3 catalogue page could not be retrieved. The general open-geography licence is OGL v3.0 unless otherwise stated. |
 | NHS England | Organisation Data Service, epraccur and ebranchs. [ODS](https://digital.nhs.uk/services/organisation-data-service) publishes its data under OGL. |
 
-[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Source-specific notices and exceptions continue to apply. ODbL applies to the OSM-derived database, not automatically to the original independent software. The release archive preserves the distinct source files rather than declaring all data to have one licence. The author's software licensing choice is separate and remains unspecified.
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Source-specific notices and exceptions continue to apply. ODbL applies to the OSM-derived database, not automatically to the original independent software. The release archive preserves the distinct source files rather than declaring all data to have one licence. The author's original software is licensed under [Apache 2.0](../LICENSE). This grant does not relicense source data, OSM-derived databases, third-party dependencies or their notices.
 
 ## Frozen study
 

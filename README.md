@@ -22,7 +22,7 @@ Map data © OpenStreetMap contributors ([ODbL](https://www.openstreetmap.org/cop
 
 ### Findings
 
-The core analytical results were established in [run 19](https://github.com/LeonardLeo/Clinic-Access-After-a-Flood/actions/runs/48207125645) contains 428 output-area origins representing 130,962 residents, 49,761 physical road segments and 92,245 directed arcs. The broader 51-feature care population includes specialist clinics. A narrower doctor-tagged group contains 34 mapped features, of which 31 have a unique postcode match to an eligible NHS ODS practice or branch record.
+The core analytical results were established in [run 19](https://github.com/LeonardLeo/Clinic-Access-After-a-Flood/actions/runs/48207125645). The study contains 428 output-area origins representing 130,962 residents, 49,761 physical road segments and 92,245 directed arcs. The broader 51-feature care population includes specialist clinics. A narrower doctor-tagged group contains 34 mapped features, of which 31 have a unique postcode match to an eligible NHS ODS practice or branch record.
 
 At the exploratory five-minute threshold, the postcode-corroborated cohort reaches 128,958 residents under baseline conditions and 104,586 after compound disruption. Two hypothetical candidate sites reach an additional 12,040 residents. Of these, 11,519 recover threshold access lost in the disruption and 521 had a pre-existing threshold gap. The best shortlisted pair of road ways recovers 630 residents, but repair costs and clinic feasibility are not modelled.
 
@@ -36,7 +36,7 @@ These are scenario estimates, not measured travel times or verified patient outc
 - [Nomis Census 2021 TS001](https://www.nomisweb.co.uk/census/2021/bulk): usual residents.
 - [NHS England ODS Data Search and Export](https://www.odsdatasearchandexport.nhs.uk/): epraccur and ebranchs.
 
-Raw source acquisition, retrieval timestamps and hashes are recorded separately. The [snapshot lock](data/snapshot-lock.json) identifies the nine exact files used for the fixed study. The original data owners retain their respective source rights. See [data attribution and distribution](docs/source-attribution.md). The code's software licence is a separate author decision.
+Raw source acquisition, retrieval timestamps and hashes are recorded separately. The [snapshot lock](data/snapshot-lock.json) identifies the nine exact files used for the fixed study. The original data owners retain their respective source rights. See [data attribution and distribution](docs/source-attribution.md). Original project software is licensed under [Apache 2.0](LICENSE); source data and derived databases retain their separate terms.
 
 ## Reproduce
 
@@ -62,4 +62,4 @@ python -m clinic_access.verify --root results/fixture
 python -m clinic_access.verify_research --root results/fixture
 ```
 
-See the [analytical contract](docs/methodology.md) and [initial York findings](docs/york-initial-verification.md). The release candidate has passed its scientific and technical gates; final human acceptance remains outstanding. See [release quality review](docs/release-quality-review.md). It is not a live flood map, an emergency routing service or a clinical recommendation.
+See the [analytical contract](docs/methodology.md) and [initial York findings](docs/york-initial-verification.md). The archived-source regression passed in [run 28](https://github.com/LeonardLeo/Clinic-Access-After-a-Flood/actions/runs/48211767610), and the author accepted the visual design on 9 December 2026. Chromium browser checks include keyboard navigation; formal accessibility conformance has not been established. See [release quality review](docs/release-quality-review.md). It is not a live flood map, an emergency routing service or a clinical recommendation.
