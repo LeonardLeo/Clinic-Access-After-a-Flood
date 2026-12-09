@@ -18,6 +18,7 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m clinic_access.study --fixture --output results/fixture
       - run: python -m clinic_access.verify --root results/fixture
+      - run: python -m clinic_access.verify_research --root results/fixture
       - run: playwright install --with-deps chromium
       - run: PYTHONPATH=. python tests/browser_check.py --fixture --root results/fixture
       - uses: actions/upload-artifact@v4
@@ -54,6 +55,7 @@ jobs:
           path: results/registry
       - run: python -m clinic_access.study --output results/york --registry results/registry
       - run: python -m clinic_access.verify --root results/york
+      - run: python -m clinic_access.verify_research --root results/york
       - run: playwright install --with-deps chromium
       - run: PYTHONPATH=. python tests/browser_check.py --root results/york
       - uses: actions/upload-artifact@v4

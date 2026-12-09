@@ -156,6 +156,36 @@ def restoration(network,ids,scenario_fn,limit=16):
     return {"shortlist_count":len(results),"all_blocked_ways":len(groups),"rows":results,
             "definition":"Reopen all blocked physical segments on one shortlisted OSM way. Other road and connector closures remain. No costs or real repair feasibility are assumed."}
 
+def boundary_sensitivity(network,ids,scenario_fn):
+    """Exclude whole segments with either endpoint outside the requested buffer.
+
+    Preserve original snapped origins and sites; never silently resnap them.
+    This checks leakage through returned full OSM ways, not a wider buffer.
+    """
+    if not network["provenance"].get("sources"):return {"status":"not applicable to fixture"}
+    from pyproj import Transformer
+    from .acquire import BUFFER
+    inverse=Transformer.from_crs(27700,4326,always_xy=True)
+    nodes=network["nodes"];origins=network["origins"]
+    sites=[s for s in network["sites"] if s.id in ids]
+    if not sites:return {"status":"empty facility cohort"}
+    w,s,e,n=BUFFER
+    outside=set()
+    for key,p in nodes.items():
+        lon,lat=inverse.transform(*p)
+        if not (w<=lon<=e and s<=lat<=n):outside.add(key)
+    removed={key for key,seg in network["segments"].items() if seg["u"] in outside or seg["v"] in outside}
+    results={}
+    for key in ("baseline","compound"):
+        blocked,closed,excluded=scenario_fn(network,key)
+        ref,_=evaluate(nodes,network["arcs"],sites,origins,blocked,closed,excluded)
+        restricted,_=evaluate(nodes,network["arcs"],sites,origins,set(blocked)|removed,closed,excluded)
+        changed=[oid for oid,v in ref.items() if (v["minutes"] is None)!=(restricted[oid]["minutes"] is None) or (v["minutes"] is not None and restricted[oid]["minutes"] is not None and abs(v["minutes"]-restricted[oid]["minutes"])>1e-8)]
+        results[key]={"changed_origins":len(changed),"changed_population":sum(ref[o]["population"] for o in changed),
+                      "thresholds":{str(t):{"reference":summarize(ref,t),"restricted":summarize(restricted,t)} for t in THRESHOLDS}}
+    return {"status":"evaluated","excluded_segments":len(removed),"outside_nodes":len(outside),"scenarios":results,
+            "note":"Truncation sensitivity only. A wider routing buffer requires an independent larger-area source extract."}
+
 def build(network,scenario_fn,registry_root=None):
     audit,doctor,linked=facility_audit(network,registry_root)
     profiles={}
@@ -167,4 +197,5 @@ def build(network,scenario_fn,registry_root=None):
     return {"facility_audit":audit,"profiles":profiles,"sensitivity_cohort":selected_label,
             "speed_sensitivity":speed_sensitivity(network,selected,scenario_fn),
             "connectivity":connectivity(network,scenario_fn,selected),
+            "boundary_sensitivity":boundary_sensitivity(network,selected,scenario_fn),
             "restoration":restoration(network,selected,scenario_fn)}
