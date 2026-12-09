@@ -16,7 +16,7 @@ BUFFER=(-1.18,53.90,-0.99,54.02)
 CENTROIDS="https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/OA_December_2021_EW_PWC_V4/FeatureServer/0"
 FLOOD="https://environment.data.gov.uk/KB6uNVj5ZcJr7jUP/ArcGIS/rest/services/Flood_Map_for_Planning/FeatureServer/1"
 CENSUS="https://www.nomisweb.co.uk/output/census/2021/census2021-ts001.zip"
-OVERPASS="https://overpass-api.de/api/interpreter"
+OVERPASS=("https://overpass.private.coffee/api/interpreter","https://overpass-api.de/api/interpreter")
 ROADS="motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|service"
 
 def request(url,params=None,post=False):
@@ -56,25 +56,45 @@ def arcgis(url,bounds):
 
 def acquire(root):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
-    manifest={"study":"York bounding-box study","core":CORE,"buffer":BUFFER,"retrieved_utc":datetime.now(timezone.utc).isoformat(),"sources":{}}
+    manifest={"study":"York bounding-box study","core":CORE,"buffer":BUFFER,"retrieved_utc":datetime.now(timezone.utc).isoformat(),"sources":{},"failures":{}}
+    def checkpoint():
+        (root/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
+    def fail(name,error):
+        manifest["failures"][name]=str(error)
+        print("Source unavailable:",name,str(error),flush=True)
+        checkpoint()
     def save(name,raw,url,query=None):
         (root/name).write_bytes(raw)
         manifest["sources"][name]={"url":url,"query":query,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
         print(name,len(raw),flush=True)
+        checkpoint()
     south,west,north,east=BUFFER[1],BUFFER[0],BUFFER[3],BUFFER[2]
     bbox=f"{south},{west},{north},{east}"
     query=f'[out:json][timeout:120];(way["highway"~"^({ROADS})$"]({bbox});nwr["amenity"~"^(clinic|doctors)$"]({bbox});nwr["healthcare"~"^(clinic|doctor)$"]({bbox}););out body center;>;out skel qt;'
-    osm=request(OVERPASS,{"data":query},post=True)
-    if not parse_json(osm).get("elements"):
-        raise ValueError("Empty OSM extract")
-    save("osm.json",osm,OVERPASS,query)
+    # Independent providers are attempted even if one is unavailable.
     for name,url,bounds in (("centroids.geojson",CENTROIDS,CORE),("flood.geojson",FLOOD,BUFFER)):
-        save(name,json.dumps(arcgis(url,bounds),separators=(",",":")).encode(),url,bounds)
-    census=request(CENSUS)
-    if not census.startswith(b"PK"):
-        raise ValueError("Census download is not ZIP")
-    save("ts001.zip",census,CENSUS)
-    (root/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
+        try:save(name,json.dumps(arcgis(url,bounds),separators=(",",":")).encode(),url,bounds)
+        except (OSError,ValueError,KeyError) as e:fail(name,e)
+    try:
+        census=request(CENSUS)
+        if not census.startswith(b"PK"):raise ValueError("Census download is not ZIP")
+        save("ts001.zip",census,CENSUS)
+    except (OSError,ValueError) as e:fail("ts001.zip",e)
+    errors=[]
+    for endpoint in OVERPASS:
+        try:
+            osm=request(endpoint,{"data":query})
+            doc=parse_json(osm)
+            if not doc.get("elements"):raise ValueError("Empty OSM extract")
+            save("osm.json",osm,endpoint,query)
+            manifest["osm_base_timestamp"]=doc.get("osm3s",{}).get("timestamp_osm_base")
+            break
+        except (OSError,ValueError) as e:
+            errors.append(endpoint+": "+str(e))
+    else:fail("osm.json","; ".join(errors))
+    checkpoint()
+    if manifest["failures"]:
+        raise RuntimeError("Incomplete source snapshot: "+str(manifest["failures"]))
     return manifest
 
 if __name__=="__main__":
