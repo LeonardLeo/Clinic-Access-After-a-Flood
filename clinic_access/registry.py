@@ -12,14 +12,14 @@ def acquire(root):
         try:
             raw=request(url)
             rows=csv.reader(io.StringIO(raw.decode("utf-8-sig")))
-            head=next(rows)
-            count=sum(1 for row in rows if row)
-            if count<100 or len(head)<5 or "<html" in raw[:500].decode("utf-8",errors="ignore").lower():
+            records=list(rows)
+            count=len(records)
+            if count<100 or any(len(row)!=27 for row in records) or "<html" in raw[:500].decode("utf-8",errors="ignore").lower():
                 raise ValueError("Unexpected ODS response")
             filename=report+".csv"
             (root/filename).write_bytes(raw)
-            manifest["sources"][filename]={"url":url,"retrieved_utc":datetime.now(timezone.utc).isoformat(),"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw),"rows":count,"columns":head}
-            print(report,"rows",count,"columns",head,flush=True)
+            manifest["sources"][filename]={"url":url,"retrieved_utc":datetime.now(timezone.utc).isoformat(),"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw),"rows":count,"columns":27,"headerless":True}
+            print(report,"rows",count,"columns",27,flush=True)
         except (OSError,ValueError,StopIteration) as e:
             manifest["failures"][report]=str(e)
             print("ODS report unavailable",report,str(e),flush=True)

@@ -45,7 +45,14 @@ jobs:
           path: .
       - run: python -m clinic_access.acquire --resume
       - run: rm -rf results/york
-      - run: python -m clinic_access.study --output results/york
+      - name: Restore pinned official ODS reports
+        uses: actions/download-artifact@v4
+        with:
+          name: official-registry
+          github-token: ${{ github.token }}
+          run-id: 48203559377
+          path: results/registry
+      - run: python -m clinic_access.study --output results/york --registry results/registry
       - run: python -m clinic_access.verify --root results/york
       - run: playwright install --with-deps chromium
       - run: PYTHONPATH=. python tests/browser_check.py --root results/york
@@ -56,10 +63,11 @@ jobs:
           path: |
             results/york/
             data/raw/
+            results/registry/
   registry:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

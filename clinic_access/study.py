@@ -15,7 +15,7 @@ SCENARIOS={
  "partial":{"label":"At least 25% exposed","minimum":.25,"bridges":False,"connectors":False},
  "bridges":{"label":"Bridge exemption sensitivity","minimum":0,"bridges":True,"connectors":False},
  "compound":{"label":"Roads and site connectors","minimum":0,"bridges":False,"connectors":True}}
-THRESHOLDS=(10,20,30)
+THRESHOLDS=(3,5,10,20,30)
 
 def scenario(network,key):
     spec=SCENARIOS[key]
@@ -38,7 +38,7 @@ def candidates(network,base,threshold,blocked,excluded,limit=20):
     ranked=sorted((n for n in demand if n in connected),key=lambda n:(-demand[n],n))
     return [Site("candidate/"+n,n) for n in ranked[:limit]]
 
-def build(network):
+def build(network,registry_root=None):
     nodes,arcs,sites,origins=[network[k] for k in ("nodes","arcs","sites","origins")]
     results={};baseline,_=evaluate(nodes,arcs,sites,origins)
     for key,spec in SCENARIOS.items():
@@ -63,7 +63,9 @@ def build(network):
         result=optimize(nodes,arcs,sites,origins,c,blocked,closed,excluded,t)
         result["candidates"]=[{"id":s.id,"node":s.node,"xy":nodes[s.node]} for s in c]
         interventions[str(t)]=result
-    return {"study":network["provenance"]["study"],"quality":network["quality"],"provenance":network["provenance"],
+    from .research import build as research_build
+    research=research_build(network,scenario,registry_root)
+    return {"research":research,"study":network["provenance"]["study"],"quality":network["quality"],"provenance":network["provenance"],
             "nodes":nodes,"segments":network["segments"],"arcs":{a.id:{"u":a.u,"v":a.v,"minutes":a.minutes,"segment":a.segment} for a in arcs},
             "origins":network["origin_meta"],"sites":network["site_meta"],"hazard":mapping(network["hazard"]),
             "boundary":mapping(network["study"]),"scenarios":results,"interventions":interventions,"thresholds":THRESHOLDS}
@@ -87,6 +89,7 @@ def export(report,out):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--fixture",action="store_true")
+    p.add_argument("--registry",type=Path)
     p.add_argument("--data",type=Path,default=Path("data/raw"))
     p.add_argument("--output",type=Path,default=Path("results"))
     a=p.parse_args()
@@ -94,6 +97,6 @@ def main():
     else:
         from .spatial import load
         network=load(a.data)
-    export(build(network),a.output)
+    export(build(network,a.registry),a.output)
 
 if __name__=="__main__":main()

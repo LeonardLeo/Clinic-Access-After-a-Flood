@@ -152,7 +152,7 @@ def load(root):
             rejected.append({"id":sid,"reason":"facility snap >300 m","snap_m":dist});continue
         seen_names.add((norm,xy))
         sites.append(Site(sid,node,dist*.06/4))
-        site_meta[sid]={"xy":xy,"name":name,"snap_m":dist,"node":node}
+        site_meta[sid]={"xy":xy,"name":name,"snap_m":dist,"node":node,"tags":{k:t[k] for k in ("amenity","healthcare","healthcare:speciality","addr:postcode","operator") if k in t}}
         if exposed:site_exposed.add(sid)
     if not sites:raise ValueError("No snapped primary care sites")
     validate(nodes,arcs,sites,origins)

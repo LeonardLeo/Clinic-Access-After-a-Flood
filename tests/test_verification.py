@@ -8,8 +8,8 @@ class VerificationTests(unittest.TestCase):
         report=build(load())
         audit=verify(report)
         self.assertEqual(audit["geometry_segments_checked"],12)
-        self.assertEqual(audit["matched_origin_threshold_comparisons"],90)
-        self.assertEqual(audit["population_accounting_checks"],15)
+        self.assertEqual(audit["matched_origin_threshold_comparisons"],150)
+        self.assertEqual(audit["population_accounting_checks"],25)
         self.assertEqual(audit["candidate_coverage_audit"]["20"]["greedy_recovered"],750)
         self.assertEqual(audit["candidate_coverage_audit"]["20"]["gap"],0)
 
