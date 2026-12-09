@@ -8,6 +8,7 @@ import io
 import hashlib
 import json
 import time
+import zipfile
 from datetime import datetime,timezone
 from pathlib import Path
 from urllib.parse import urlencode
@@ -18,6 +19,7 @@ BUFFER=(-1.18,53.90,-0.99,54.02)
 CENTROIDS="https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/OA_December_2021_EW_PWC_V4/FeatureServer/0"
 FLOOD="https://environment.data.gov.uk/KB6uNVj5ZcJr7jUP/ArcGIS/rest/services/Flood_Map_for_Planning/FeatureServer/1"
 CENTROID_ITEM="558170d37ab04f34845034db91a86914"
+CENTROID_V3_MIRROR="https://raw.githubusercontent.com/JessArkesden/EV_charging/68d38f0b4eb6d03e75575dcb390013b1335d270e/Data/Output_Areas_2021_PWC_V3_-1981902074309169314/PopCentroids_EW_2021_V3"
 CENTROID_CSV=("https://geoportal.statistics.gov.uk/api/download/v1/items/"+CENTROID_ITEM+"/csv?layers=0","https://opendata.arcgis.com/api/v3/datasets/"+CENTROID_ITEM+"_0/downloads/data?format=csv&spatialRefId=4326")
 CENSUS="https://www.nomisweb.co.uk/output/census/2021/census2021-ts001.zip"
 OVERPASS=("https://overpass.private.coffee/api/interpreter","https://overpass-api.de/api/interpreter")
@@ -76,6 +78,33 @@ def centroid_csv(raw,bounds):
     if len(seen)!=188880 or not features:raise ValueError("Incomplete centroid CSV: "+str(len(seen)))
     return {"type":"FeatureCollection","features":features,"national_rows":len(seen)}
 
+def centroid_shapefile(parts,census_path,bounds):
+    """Validate the archived ONS V3 point geometry against the complete Census code set."""
+    import shapefile
+    from pyproj import CRS,Transformer
+    crs=CRS.from_wkt(parts["prj"].decode("utf-8"))
+    if crs.to_epsg()!=27700:raise ValueError("Centroid shapefile CRS is not British National Grid")
+    trans=Transformer.from_crs(crs,4326,always_xy=True)
+    reader=shapefile.Reader(shp=io.BytesIO(parts["shp"]),dbf=io.BytesIO(parts["dbf"]))
+    if reader.shapeType!=shapefile.POINT:raise ValueError("Centroid geometry is not point data")
+    with zipfile.ZipFile(census_path) as z:
+        name=next(n for n in z.namelist() if n.lower().endswith("census2021-ts001-oa.csv"))
+        rows=csv.DictReader(io.TextIOWrapper(z.open(name),encoding="utf-8-sig"))
+        census={r["geography code"] for r in rows}
+    seen=set();features=[]
+    for sr in reader.iterShapeRecords():
+        code=str(sr.record.as_dict()["OA21CD"]).strip()
+        if code in seen or len(sr.shape.points)!=1:raise ValueError("Duplicate or invalid centroid")
+        seen.add(code)
+        lon,lat=trans.transform(*sr.shape.points[0])
+        if not(-8<lon<3 and 49<lat<57):raise ValueError("Centroid outside national geography")
+        if bounds[0]<=lon<=bounds[2] and bounds[1]<=lat<=bounds[3]:
+            features.append({"type":"Feature","properties":{"OA21CD":code},"geometry":{"type":"Point","coordinates":[lon,lat]}})
+    if seen!=census or len(seen)!=188880 or not features:
+        raise ValueError("V3 centroid and Census code populations differ: "+str((len(seen),len(census),len(seen-census),len(census-seen))))
+    return {"type":"FeatureCollection","features":features,"national_rows":len(seen),"version":"ONS V3 archive",
+            "source_catalogue":"https://geoportal.statistics.gov.uk/datasets/b9b2b2440af240ce9d30a1d39a7507c2_0/explore"}
+
 def acquire(root,resume=False):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     manifest={"study":"York bounding-box study","core":CORE,"buffer":BUFFER,"retrieved_utc":datetime.now(timezone.utc).isoformat(),"sources":{},"failures":{}}
@@ -118,7 +147,24 @@ def acquire(root,resume=False):
                     break
                 except (OSError,ValueError,KeyError) as e:
                     errors.append(url+": "+str(e))
-            else:fail("centroids.geojson","; ".join(errors))
+            else:
+                # V3 is a separately identified fallback, not assumed identical to V4.
+                try:
+                    if "ts001.zip" not in manifest["sources"]:
+                        census=request(CENSUS)
+                        if not census.startswith(b"PK"):raise ValueError("Census download is not ZIP")
+                        save("ts001.zip",census,CENSUS)
+                    parts={}
+                    for ext in ("shp","dbf","prj"):
+                        url=CENTROID_V3_MIRROR+"."+ext
+                        name="centroids-v3."+ext
+                        parts[ext]=(root/name).read_bytes() if name in manifest["sources"] else request(url)
+                        if name not in manifest["sources"]:save(name,parts[ext],url)
+                    doc=centroid_shapefile(parts,root/"ts001.zip",CORE)
+                    save("centroids.geojson",json.dumps(doc,separators=(",",":")).encode(),CENTROID_V3_MIRROR,{"bounds":CORE,"version":"ONS V3 archive","derived_from":["centroids-v3.shp","centroids-v3.dbf","centroids-v3.prj"]})
+                    manifest["centroid_version"]="V3 archive"
+                    manifest["centroid_v4_failures"]=errors
+                except (OSError,ValueError,KeyError,StopIteration) as e:fail("centroids.geojson","; ".join(errors+[str(e)]))
     if "flood.geojson" not in manifest["sources"]:
         try:save("flood.geojson",json.dumps(arcgis(FLOOD,BUFFER),separators=(",",":")).encode(),FLOOD,BUFFER)
         except (OSError,ValueError,KeyError) as e:fail("flood.geojson",e)
