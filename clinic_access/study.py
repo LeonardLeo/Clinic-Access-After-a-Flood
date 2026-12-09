@@ -56,7 +56,7 @@ def build(network,registry_root=None):
             before,after=summarize(baseline,t),summarize(rows,t)
             thresholds[str(t)]={"before":before,"after":after,"population_lost_within":before["within"]-after["within"],"groups":groups,"rows":matched}
         results[key]={"label":spec["label"],"blocked":sorted(blocked),"closed_sites":sorted(closed),"excluded_origins":sorted(excluded),
-                     "blocked_length_m":sum(network["segments"][s]["length_m"] for s in blocked),"thresholds":thresholds,"routes":routes}
+                     "blocked_length_m":math.fsum(network["segments"][s]["length_m"] for s in blocked),"thresholds":thresholds,"routes":routes}
     blocked,closed,excluded=scenario(network,"compound")
     base,_=evaluate(nodes,arcs,sites,origins,blocked,closed,excluded)
     interventions={}

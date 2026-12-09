@@ -36,13 +36,17 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - name: Restore frozen source snapshot from run 21
+      - name: Restore frozen source snapshot from run 21 (initial publication only)
+        if: hashFiles('data/frozen/york-public-inputs.zip') == ''
         uses: actions/download-artifact@v4
         with:
           name: york-research
           github-token: ${{ github.token }}
           run-id: 48208485894
           path: .
+      - name: Restore archived source subset and pinned centroid originals
+        if: hashFiles('data/frozen/york-public-inputs.zip') != ''
+        run: python -m clinic_access.snapshot restore
       - run: python -c "import json; from pathlib import Path; from clinic_access.verify_sources import lock_files; lock_files(Path('.'),json.loads(Path('data/snapshot-lock.json').read_text()))"
       - run: rm -rf results/york
       - run: python -m clinic_access.study --output results/york --registry results/registry
@@ -51,6 +55,7 @@ jobs:
       - run: python -m clinic_access.verify_sources
       - run: playwright install --with-deps chromium
       - run: PYTHONPATH=. python tests/browser_check.py --root results/york
+      - run: python -m clinic_access.snapshot release
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,3 +79,37 @@ jobs:
         with:
           name: official-registry
           path: results/registry/
+  publish-evidence:
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/research/york-accessibility' && startsWith(github.event.head_commit.message, 'release: archive validated York workbench')
+    needs: [fixture, york]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: york-research
+          path: .
+      - name: Publish verified evidence to research branch only
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          branch=research/york-accessibility
+          test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$SOURCE_SHA"
+          python -m clinic_access.snapshot publish --source-sha "$SOURCE_SHA" --run-id "$RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md docs/screenshots data/frozen
+          git diff --cached --quiet || git commit -m "docs: archive verified York workbench evidence and frozen sources"
+          git push origin "HEAD:refs/heads/$branch"

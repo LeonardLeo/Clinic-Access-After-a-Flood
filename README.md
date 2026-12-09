@@ -8,6 +8,10 @@ The study covers a bounding-box sample of York, England, with a larger routing b
 
 The offline application supports three facility populations, five disruption scenarios, five travel thresholds, origin-level route inspection, layer controls, temporary care experiments and road restoration comparisons. The map distinguishes newly disconnected routes from threshold losses. All comparisons retain the same 2021 population denominator.
 
+<!-- SCREENSHOTS_START -->
+Validated application captures will be committed from the release workflow.
+<!-- SCREENSHOTS_END -->
+
 ### Findings
 
 The validated [run 19](https://github.com/LeonardLeo/Clinic-Access-After-a-Flood/actions/runs/48207125645) contains 428 output-area origins representing 130,962 residents, 49,761 physical road segments and 92,245 directed arcs. The broader 51-feature care population includes specialist clinics. A narrower doctor-tagged group contains 34 mapped features, of which 31 have a unique postcode match to an eligible NHS ODS practice or branch record.
@@ -24,14 +28,15 @@ These are scenario estimates, not measured travel times or verified patient outc
 - [Nomis Census 2021 TS001](https://www.nomisweb.co.uk/census/2021/bulk): usual residents.
 - [NHS England ODS Data Search and Export](https://www.odsdatasearchandexport.nhs.uk/): epraccur and ebranchs.
 
-Raw source acquisition, retrieval timestamps and hashes are recorded separately. The [snapshot lock](data/snapshot-lock.json) identifies the nine exact files used for the fixed study. The original data owners retain their respective source rights. The code's software licence is a separate author decision.
+Raw source acquisition, retrieval timestamps and hashes are recorded separately. The [snapshot lock](data/snapshot-lock.json) identifies the nine exact files used for the fixed study. The original data owners retain their respective source rights. See [data attribution and distribution](docs/source-attribution.md). The code's software licence is a separate author decision.
 
 ## Reproduce
 
-Python 3.11. Download and extract the `york-research` artefact from run 19 into the repository root, preserving `data/raw/` and `results/registry/`. These contain the frozen raw inputs. GitHub workflow artefacts may expire; retain the downloaded snapshot for later reproduction.
+Python 3.11. The release workflow archives the frozen public inputs and OSM-derived graph under `data/frozen/`. The national ONS V3 originals remain at their pinned public mirror, rather than being republished here. Restore the archive and retrieve only the three missing pinned originals with the command below. A complete offline input archive is also included in the successful workflow artefact. Keep that archive for reproduction without network access.
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
+python -m clinic_access.snapshot restore
 python -m unittest discover -s tests -v
 python -m clinic_access.study --output results/york --registry results/registry
 python -m clinic_access.verify --root results/york
@@ -39,7 +44,7 @@ python -m clinic_access.verify_research --root results/york
 python -m clinic_access.verify_sources
 ```
 
-Open `results/york/index.html` in a browser. No server is needed. The independent source lock rejects a different snapshot. The acquisition scripts can obtain a new public-source snapshot for exploration, but a refreshed study needs separate validation and must not be treated as the frozen York experiment.
+Open `results/york/index.html` in a recent Chrome, Edge, Firefox or Safari browser. The complete embedded payload uses lossless gzip compression; no server or network is needed. The independent source lock rejects a different snapshot. The acquisition scripts can obtain a new public-source snapshot for exploration, but a refreshed study needs separate validation and must not be treated as the frozen York experiment.
 
 An invented network verifies known routes, disconnection and recovery:
 

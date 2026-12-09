@@ -4,7 +4,11 @@ This is a release audit, not a replacement for the ingestion pipeline.
 """
 import argparse,csv,hashlib,io,json,math,re,zipfile
 from pathlib import Path
-from collections import defaultdict
+from collections import defaultdict,Counter
+from scipy.spatial import cKDTree
+from shapely.geometry import Point,LineString,shape,box
+from shapely.ops import transform,unary_union
+from shapely import make_valid
 import shapefile
 from pyproj import CRS,Transformer
 
@@ -25,6 +29,55 @@ def read_csv(path):
     with path.open(encoding="utf-8-sig",newline="") as stream:return list(csv.reader(stream))
 
 def postcode(s):return "".join(s.upper().split())
+
+# Independently enumerate all eligible segments and verify modeled weights.
+SPEEDS={"motorway":90,"motorway_link":40,"trunk":65,"trunk_link":35,"primary":50,"primary_link":30,"secondary":40,"secondary_link":25,"tertiary":35,"tertiary_link":25,"unclassified":30,"residential":25,"living_street":10,"service":15}
+
+def geometry_and_weights(raw,report,ways,raw_nodes,project):
+    positions={k:project.transform(v["lon"],v["lat"]) for k,v in raw_nodes.items()}
+    segments=report["segments"];expected=set();excluded=Counter()
+    for way,record in ways.items():
+        tags=record.get("tags",{})
+        if "highway" not in tags:continue
+        cls=tags["highway"]
+        access=next((tags[k] for k in ("motorcar","motor_vehicle","vehicle","access") if k in tags),"yes")
+        if cls not in SPEEDS or tags.get("area")=="yes" or tags.get("construction") or tags.get("service") in ("parking_aisle","driveway","drive-through") or access not in ("yes","permissive","designated"):
+            excluded["restricted_or_nonroad"]+=1;continue
+        if tags.get("oneway","").lower() not in ("","yes","1","true","no","0","false","-1"):
+            excluded["ambiguous_direction"]+=1;continue
+        cap=SPEEDS[cls];m=re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*(mph|km/h|kph)?",tags.get("maxspeed","").strip())
+        speed=min(cap,float(m[1])*(1.609344 if m[2]=="mph" else 1)) if m and float(m[1])>0 else cap
+        for i,(u,v) in enumerate(zip(record["nodes"],record["nodes"][1:])):
+            u,v=str(u),str(v)
+            if u==v:continue
+            length=math.dist(positions[u],positions[v])
+            if length<=0:continue
+            sid=f"{way}:{i}";expected.add(sid);seg=segments[sid]
+            require(math.isclose(seg["length_m"],length,rel_tol=1e-9,abs_tol=1e-8),"Road length mismatch "+sid)
+            require(math.isclose(seg["minutes"],length*.06/speed,rel_tol=1e-9,abs_tol=1e-8),"Road weight mismatch "+sid)
+    require(expected==set(segments),"Eligible segment population differs")
+    require(dict(excluded)==report["quality"]["excluded_ways"],"Excluded way accounting differs")
+    source=json.loads((raw/"flood.geojson").read_text())
+    bounds=transform(project.transform,box(*report["provenance"]["buffer"]))
+    geom=unary_union([transform(project.transform,make_valid(shape(f["geometry"]))).intersection(bounds) for f in source["features"]])
+    require(geom.symmetric_difference(shape(report["hazard"])).area<1e-6,"Flood geometry differs from raw source")
+    ids=list(report["nodes"]);tree=cKDTree([report["nodes"][k] for k in ids])
+    exposed={}
+    for group,limit in (("origins",500),("sites",300)):
+        exposed[group]=set()
+        for key,row in report[group].items():
+            dist,_=tree.query(row["xy"])
+            require(math.isclose(float(dist),row["snap_m"],rel_tol=1e-9,abs_tol=1e-7),"Snap distance differs "+key)
+            if row["node"] is None:
+                require(dist>limit,"Unjustified unsnapped point "+key);continue
+            require(dist<=limit and math.isclose(math.dist(row["xy"],report["nodes"][row["node"]]),float(dist),abs_tol=1e-7),"Not nearest eligible road node "+key)
+            line=LineString([row["xy"],report["nodes"][row["node"]]])
+            if geom.covers(Point(row["xy"])) or (dist>0 and line.intersection(geom).length>0):exposed[group].add(key)
+    require(exposed["origins"]==set(report["scenarios"]["compound"]["excluded_origins"]),"Exposed origin connector set differs")
+    require(exposed["sites"]==set(report["scenarios"]["compound"]["closed_sites"]),"Exposed site connector set differs")
+    return {"eligible_segments_reconciled":len(expected),"source_flood_features":len(source["features"]),
+            "flood_area_m2":geom.area,"snap_checks":len(report["sites"])+len(report["origins"]),
+            "exposed_origin_connectors":len(exposed["origins"]),"exposed_site_connectors":len(exposed["sites"])}
 
 def audit(root,report,lock):
     hashes=lock_files(root,lock); raw=root/"data/raw"; registry=root/"results/registry"
@@ -105,7 +158,10 @@ def audit(root,report,lock):
         if a["doctor_tag"] and len(expected)==1:linked.add(key)
     require(linked==set(report["research"]["profiles"]["registry"]["site_ids"]),"Registry population mismatch")
     require(facility["row_counts"]=={"epraccur.csv":len(main),"ebranchs.csv":len(branches)},"ODS row count differs")
-    return {"locked_files":len(hashes),"national_oa_codes":len(national),"local_origins":len(local),
+    geometry=geometry_and_weights(raw,report,ways,raw_nodes,project)
+    unique_codes={facility["sites"][k]["registry_matches"][0]["code"] for k in linked}
+    require(len(unique_codes)==len(linked),"Multiple mapped locations share one corroborated ODS code")
+    return {**geometry,"distinct_corroborated_ods_codes":len(unique_codes),"locked_files":len(hashes),"national_oa_codes":len(national),"local_origins":len(local),
             "local_population":sum(census[k] for k in local),"road_nodes_checked":len(report["nodes"]),
             "physical_segments_checked":len(report["segments"]),"directional_arcs_checked":len(report["arcs"]),
             "mapped_sites_checked":len(report["sites"]),"ods_rows_checked":len(main)+len(branches),

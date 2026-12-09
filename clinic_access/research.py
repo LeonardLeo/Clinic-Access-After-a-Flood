@@ -79,7 +79,7 @@ def profile(network,ids,scenario_fn):
             matched,groups=compare(baseline,rows,t)
             if any(v["minutes"] is not None and (baseline[k]["minutes"] is None or v["minutes"]<baseline[k]["minutes"]-1e-8) for k,v in rows.items()):raise ValueError("Disruption improved travel")
             thresholds[str(t)]={"before":b,"after":a,"population_lost_within":b["within"]-a["within"],"rows":matched,"groups":groups}
-        scenarios[key]={"blocked":sorted(blocked),"closed_sites":sorted(set(closed)&set(ids)),"excluded_origins":sorted(excluded),"blocked_length_m":sum(network["segments"][k]["length_m"] for k in blocked),"thresholds":thresholds,"routes":routes}
+        scenarios[key]={"blocked":sorted(blocked),"closed_sites":sorted(set(closed)&set(ids)),"excluded_origins":sorted(excluded),"blocked_length_m":math.fsum(network["segments"][k]["length_m"] for k in blocked),"thresholds":thresholds,"routes":routes}
     return {"site_ids":sorted(ids),"scenarios":scenarios}
 
 def cohort_interventions(network,ids,scenario_fn,candidate_fn):
