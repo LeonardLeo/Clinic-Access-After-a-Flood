@@ -90,6 +90,28 @@ def verify(report):
                 require(node==a.s[target]["node"],"Incorrect route endpoint")
                 equal(minutes+a.s[target]["snap_m"]*.06/4,v,"Route cost")
                 counts["cohort_route_chains"]+=1
+        # Enumerate every shortlisted candidate subset of size zero, one or two.
+        from itertools import combinations
+        scenario=p["scenarios"]["compound"]
+        disrupted=a.scenario(scenario,ids)
+        graph=a.graph(set(scenario["blocked"]))
+        excluded=set(scenario["excluded_origins"])
+        for t,iv in p.get("interventions",{}).items():
+            threshold=int(t);coverage={}
+            for c in iv["candidates"]:
+                distances=dijkstra(graph.T.tocsr(),directed=True,indices=[a.idx[c["node"]]])[0]
+                coverage[c["id"]]={k for k,o in a.o.items() if o["node"] is not None and k not in excluded and (disrupted[k] is None or disrupted[k]>threshold) and distances[a.idx[o["node"]]]+o["snap_m"]*.06/4<=threshold}
+            keys=sorted(coverage)
+            choices=[()]+[(k,) for k in keys]+list(combinations(keys,2))
+            def gain(choice):
+                return sum(a.o[k]["population"] for k in set().union(*(coverage[x] for x in choice)))
+            chosen=tuple(x["id"] for x in iv["selected"]);achieved=gain(chosen)
+            reached=set().union(*(coverage[x] for x in chosen))
+            require(achieved==iv["after"]["within"]-iv["before"]["within"],"Intervention coverage mismatch")
+            recovered=sum(a.o[k]["population"] for k in reached if base[k] is not None and base[k]<=threshold)
+            require(recovered==iv["recovered_disruption_loss"] and achieved-recovered==iv["gain_preexisting_gap"],"Recovery accounting mismatch")
+            counts["candidate_subsets_compared"]+=len(choices)
+            counts["greedy_gap_population"]+=max(gain(c) for c in choices)-achieved
     selected=profiles.get("registry",profiles.get("doctors"))
     ids=selected["site_ids"] if selected else list(a.s)
     base=report["scenarios"]["baseline"];compound=report["scenarios"]["compound"]
@@ -112,6 +134,25 @@ def verify(report):
                 require(gain==a.within(after,int(t))-a.within(disrupted,int(t)),"Restoration gain mismatch")
                 counts["restoration_threshold_checks"]+=1
             require(row["newly_reachable"]==sum(a.o[k]["population"] for k,v in after.items() if v is not None and disrupted[k] is None),"Restoration reachability mismatch")
+        from itertools import combinations
+        expected={str(t):None for t in report["thresholds"]}
+        pairs=0
+        for first,second in combinations(rr["rows"],2):
+            pairs+=1
+            restored=set(first["segments"])|set(second["segments"])
+            changed=dict(compound);changed["blocked"]=sorted(set(compound["blocked"])-restored)
+            after=a.scenario(changed,ids)
+            for t in expected:
+                gain=a.within(after,int(t))-a.within(disrupted,int(t))
+                ways=sorted([first["way"],second["way"]]);length=first["length_m"]+second["length_m"]
+                ranking=(-gain,length,ways)
+                if expected[t] is None or ranking<expected[t]:expected[t]=ranking
+                counts["restoration_pair_threshold_checks"]+=1
+        require(pairs==rr["pair_count"],"Pair count mismatch")
+        for t,best in expected.items():
+            actual=rr["best_pairs"][t]
+            if best is None:require(actual is None,"Unexpected road pair")
+            else:require((-actual["additional_within"],actual["length_m"],actual["ways"])==best,"Road pair optimum mismatch")
     nc,labels=connected_components(a.graph(set()),directed=False)
     cc=r["connectivity"]
     require(nc==cc["component_count"],"Component count mismatch")

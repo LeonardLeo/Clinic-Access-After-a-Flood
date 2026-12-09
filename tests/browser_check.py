@@ -14,10 +14,26 @@ def main(root,fixture):
             page.on("request",lambda r:network.append(r.url) if r.url.startswith(("http://","https://")) else None)
             page.goto((root/"index.html").as_uri())
             expect(page.locator("#lost")).not_to_have_text("")
+            assert not errors,errors
+            page.locator("#layer-hazard").uncheck()
+            page.locator("#layer-hazard").check()
+            page.locator("#affected-only").check()
+            page.locator("#affected-only").uncheck()
+            page.locator("#map").focus()
+            page.keyboard.press("ArrowRight")
+            page.locator("#fit-core").click()
+            if not fixture:
+                expect(page.locator("#profile")).to_have_value("registry")
+                expect(page.locator("#lost")).to_have_text("24,372")
+                page.locator("#profile").select_option("reference")
+                expect(page.locator("#lost")).to_have_text("11,088")
+                page.locator("#profile").select_option("registry")
+                expect(page.locator("#lost")).to_have_text("24,372")
             if fixture:expect(page.locator("#lost")).to_have_text("750")
             expect(page.locator("#map")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),label
             page.screenshot(path=shots/f"{label}-exposure.png",full_page=True)
+            page.screenshot(path=shots/f"{label}-viewport.png")
             page.locator("#scenario").select_option("baseline")
             expect(page.locator("#lost")).to_have_text("0")
             page.locator("#scenario").select_option("compound")
@@ -35,6 +51,10 @@ def main(root,fixture):
             page.locator("#filter").fill("")
             page.locator("#zoom-in").click();page.locator("#reset").click()
             page.screenshot(path=shots/f"{label}-compound.png",full_page=True)
+            page.locator("#research-panel").scroll_into_view_if_needed()
+            expect(page.locator("#pair-note")).not_to_have_text("")
+            expect(page.locator("#boundary-note")).not_to_have_text("")
+            page.screenshot(path=shots/f"{label}-research.png")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),label
             assert not errors,errors
             assert not network,network
